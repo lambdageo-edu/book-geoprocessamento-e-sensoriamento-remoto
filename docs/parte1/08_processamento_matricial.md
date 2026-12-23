@@ -4,7 +4,7 @@ Assim como nos dados vetoriais, algumas operações são aplicadas a **uma image
 
 ![Operações de ee.Image e de ee.ImageCollection](img/cap08/ops-image-collection.png)
 
-Muitas das operações sobre dados matriciais são melhor entendidas dentro do conceito de **álgebra de mapas** (TOMLIN, 1990). Neste capítulo, usamos esse conceito para organizar as operações do GEE, calculamos índices espectrais, pré-processamos imagens, construímos séries temporais e damos um primeiro passo na classificação de imagens.
+Muitas das operações sobre dados matriciais são melhor entendidas dentro do conceito de **álgebra de mapas** (TOMLIN, 1990). Neste capítulo, usamos esse conceito para organizar as operações do GEE, calculamos índices espectrais, pré-processamos imagens, construímos séries temporais, damos um primeiro passo na classificação de imagens e exportamos os resultados.
 
 ---
 
@@ -125,6 +125,44 @@ Clique em um pixel com o *Inspector* aberto e compare os valores das duas camada
 
 ![O mesmo pixel em número digital e em reflectância](img/cap08/fator-escala-inspector.jpg)
 
+### Pré-processamento: máscara de nuvens
+
+O filtro por `CLOUD_COVER` (Capítulo 6) escolhe **cenas** com pouca nuvem, mas não tira as nuvens que restam nelas. No litoral maranhense, uma cena com 20% de nuvens ainda tem milhares de pixels de nuvem e de sombra, que puxam o NDVI para baixo e confundem qualquer classificação. Por isso, antes de calcular índices ou de juntar imagens, **mascaramos** esses pixels.
+
+As coleções Landsat Collection 2 trazem, para isso, uma banda de qualidade, a **`QA_PIXEL`**. Cada pixel dessa banda é um número inteiro em que cada **bit** responde "sim" ou "não" a uma pergunta. Os que nos interessam são:
+
+| Bit | Valor (2ⁿ) | Significado quando vale 1 |
+|:---:|:---:|---|
+| 1 | 2 | nuvem dilatada (borda ao redor das nuvens) |
+| 2 | 4 | cirros |
+| 3 | 8 | nuvem |
+| 4 | 16 | sombra de nuvem |
+
+Somando os valores, 2 + 4 + 8 + 16 = 30. A operação `bitwiseAnd(30)` mantém só esses quatro bits: se o resultado for 0, nenhum deles está ligado e o pixel está limpo. É mais uma operação local, seguida de um `.updateMask()`:
+
+```javascript
+// Mascara nuvens, cirros e sombras (bits 1 a 4 da QA_PIXEL)
+var mascararNuvens = function (image) {
+  var qa = image.select('QA_PIXEL');
+  var bits = (1 << 1) | (1 << 2) | (1 << 3) | (1 << 4);  // 2 + 4 + 8 + 16 = 30
+  var limpo = qa.bitwiseAnd(bits).eq(0);                  // 1 = pixel limpo
+  return image.updateMask(limpo);
+};
+
+var image = ee.Image('LANDSAT/LC08/C02/T1_L2/LC08_220062_20190504');
+
+// valores em número digital: 7000 a 14500 equivalem, aproximadamente, a 0 a 0,2 de reflectância
+var vis = {bands: ['SR_B4', 'SR_B3', 'SR_B2'], min: 7000, max: 14500};
+Map.addLayer(image, vis, 'Original');
+Map.addLayer(mascararNuvens(image), vis, 'Nuvens mascaradas');
+Map.centerObject(image, 9);
+```
+
+Ligue e desligue a camada *Original* no gerenciador de camadas: onde havia nuvens e sombras, a camada mascarada fica transparente. Como a função recebe e devolve uma imagem, ela entra numa cadeia de `.map()` como qualquer outra etapa de pré-processamento.
+
+!!! warning "Aplique a máscara antes de selecionar as bandas"
+    A máscara precisa da banda `QA_PIXEL`. Se a função que aplica o fator de escala fizer um `.select('SR_B.')`, a `QA_PIXEL` é descartada; por isso, nos exemplos a seguir, `mascararNuvens` vem **antes** de `aplicarEscala`.
+
 ??? success "Juntando tudo: reflectância de superfície + NDVI de uma coleção"
     ```javascript
     var roi = ee.Geometry.Point([-43.85686250192464, -20.499542712390806]);
@@ -133,6 +171,12 @@ Clique em um pixel com o *Inspector* aberto e compare os valores das duas camada
         .filterBounds(roi)
         .filterDate('2015-01-01', '2023-01-01')
         .filter(ee.Filter.lt('CLOUD_COVER', 5));
+
+    // nuvens, cirros e sombras (bits 1 a 4 da QA_PIXEL)
+    var mascararNuvens = function (image) {
+      var limpo = image.select('QA_PIXEL').bitwiseAnd(30).eq(0);
+      return image.updateMask(limpo);
+    };
 
     // fator de escala das bandas ópticas (SR_B*) e termais (ST_B*, em °C)
     var aplicarEscala = function (image) {
@@ -148,6 +192,7 @@ Clique em um pixel com o *Inspector* aberto e compare os valores das duas camada
     };
 
     var ndvis = l8
+        .map(mascararNuvens)
         .map(aplicarEscala)
         .map(adicionarNDVI)
         .select('NDVI');
@@ -388,7 +433,7 @@ No Console, clique no ícone no canto do gráfico para abri-lo em uma nova aba, 
 
 O roteiro no GEE tem cinco passos:
 
-1. **Montar a imagem** a ser classificada — aqui, uma mediana sem nuvens de reflectância de superfície.
+1. **Montar a imagem** a ser classificada — aqui, uma mediana de reflectância de superfície, com nuvens e sombras mascaradas.
 2. **Desenhar as amostras**: com as ferramentas de desenho, crie uma camada de pontos para cada classe (*+ new layer*). Em cada camada, clique na engrenagem, escolha **Import as: FeatureCollection** e adicione uma propriedade `classe` com um valor inteiro: `agua` = 0, `vegetacao` = 1, `urbano` = 2, `solo` = 3. Marque alguns pontos (15 a 30) sobre alvos inequívocos de cada classe.
 3. **Extrair os valores** das bandas nos pontos de treinamento (`.sampleRegions`).
 4. **Treinar** um classificador (aqui, *Random Forest*).
@@ -399,6 +444,11 @@ O roteiro no GEE tem cinco passos:
 // FeatureCollections com a propriedade "classe" (0, 1, 2, 3).
 
 // 1. Imagem: mediana da estação seca de 2023, reflectância de superfície
+var mascararNuvens = function (image) {
+  var limpo = image.select('QA_PIXEL').bitwiseAnd(30).eq(0);  // bits 1 a 4
+  return image.updateMask(limpo);
+};
+
 var aplicarEscala = function (image) {
   return image.select('SR_B.').multiply(0.0000275).add(-0.2);
 };
@@ -408,8 +458,9 @@ var imagem = ee.ImageCollection('LANDSAT/LC08/C02/T1_L2')
     .filter(ee.Filter.eq('WRS_ROW', 62))
     .filterDate('2023-07-01', '2023-12-31')
     .filter(ee.Filter.lt('CLOUD_COVER', 30))
+    .map(mascararNuvens)   // antes da escala, que descarta a QA_PIXEL
     .map(aplicarEscala)
-    .median();
+    .median();             // em cada pixel, a mediana das datas sem nuvem
 
 var bandas = ['SR_B2', 'SR_B3', 'SR_B4', 'SR_B5', 'SR_B6', 'SR_B7'];
 
@@ -444,21 +495,64 @@ Map.addLayer(classificada,
 
 ---
 
+## 💾 Exportando resultados
+
+Até aqui, os resultados ficaram no mapa e no Console do Code Editor. Para usá-los fora do GEE — num relatório, numa apresentação ou no QGIS, como faremos no [Capítulo 16](../parte2/16_integracao_qgis.md#dica-relatorio-de-valores-unicos-de-um-raster) —, é preciso **exportá-los**, em geral para o Google Drive.
+
+**Imagens.** `Export.image.toDrive` grava uma imagem como GeoTIFF. Continuando o *script* da classificação:
+
+```javascript
+// Ilha do Maranhão: a região que será recortada e exportada
+var regiao = ee.Geometry.Rectangle([-44.45, -2.85, -43.95, -2.35]);
+
+Export.image.toDrive({
+  image: classificada.toByte(),  // classes de 0 a 3 cabem em 1 byte por pixel
+  description: 'classificacao_ilha',
+  folder: 'GEE',                 // pasta no seu Google Drive
+  region: regiao,
+  scale: 30,                     // resolução nativa do Landsat
+  crs: 'EPSG:31983',             // SIRGAS 2000 / UTM 23S: pixels e áreas em metros
+  maxPixels: 1e10
+});
+```
+
+Os parâmetros que mais causam erro são três. O `region` é obrigatório quando a imagem não tem limites definidos — caso de uma mediana de coleção; sem ele, a exportação falha. O `scale` define o tamanho do pixel do arquivo: um valor menor que o nativo só aumenta o arquivo, sem acrescentar detalhe. E o `maxPixels` aumenta o limite de pixels, como no `.reduceRegion`.
+
+**Tabelas.** `Export.table.toDrive` grava uma coleção de feições. Continuando o exemplo do `.reduceRegions` (NDVI médio por município):
+
+```javascript
+Export.table.toDrive({
+  collection: ndviPorMunicipio.select(['NM_MUN', 'mean']),
+  description: 'ndvi_por_municipio',
+  folder: 'GEE',
+  fileFormat: 'CSV'  // ou 'SHP', 'GeoJSON', 'KML'
+});
+```
+
+Em CSV, a geometria vai numa coluna de texto (`.geo`), boa para planilhas; para abrir o resultado como camada no QGIS, prefira `'SHP'` ou `'GeoJSON'`.
+
+**A aba Tasks.** Executar o *script* não exporta nada: cada `Export` cria uma **tarefa** na aba **Tasks**, à direita do Code Editor. Clique em **RUN** ao lado de cada tarefa e confirme os parâmetros. A exportação roda nos servidores do Google e pode levar de segundos a horas, conforme o tamanho; quando terminar, o arquivo estará na pasta indicada do seu Google Drive.
+
+---
+
 ## 📝 Síntese
 
 | Tipo de operação | Valor de saída calculado a partir de... | Métodos no GEE |
 |---|---|---|
-| Local | a mesma célula em uma ou mais imagens | `.add`, `.multiply`, `.expression`, `.normalizedDifference`, `.gt`, `.updateMask` |
+| Local | a mesma célula em uma ou mais imagens | `.add`, `.multiply`, `.expression`, `.normalizedDifference`, `.gt`, `.bitwiseAnd`, `.updateMask` |
 | Focal | a vizinhança da célula | `.reduceNeighborhood`, `.convolve`, `ee.Kernel.*` |
 | Zonal | as células de uma zona | `.reduceRegion`, `.reduceRegions`, `ui.Chart.image.seriesByRegion` |
 | Global | todas as células | `.reduceRegion` sobre toda a imagem |
 | Sobre coleções | as imagens da coleção, pixel a pixel | `.mean`, `.median`, `.max`, `.reduce(ee.Reducer.*)` |
 
+Para levar os resultados para fora do GEE, use `Export.image.toDrive` (imagens, em GeoTIFF) e `Export.table.toDrive` (feições, em CSV, SHP, GeoJSON ou KML), e inicie cada exportação na aba **Tasks**.
+
 ## ✏️ Exercícios
 
-1. Calcule o NDVI médio de 2023 para a sua cidade, usando a coleção de reflectância de superfície e o fator de escala. Qual o valor médio para o município?
+1. Calcule o NDVI médio de 2023 para a sua cidade, usando a coleção de reflectância de superfície, a máscara de nuvens e o fator de escala. Qual o valor médio para o município? Quanto ele muda se você tirar a máscara?
 2. Calcule o NDWI da cena `LC08_220062_20190504` e estime a área (em km²) de água na cena (dica: multiplique a máscara por `ee.Image.pixelArea()` e some com `.reduceRegion`).
 3. Aplique ao NDVI filtros de média com janelas 3×3, 5×5 e 7×7. Descreva o efeito do tamanho da janela.
 4. Use `.reduceRegions` para calcular a altitude média (SRTM) de cada UF do Nordeste e ordene o resultado.
 5. Adapte o exemplo da série temporal para comparar a precipitação mensal de 2015 a 2024 em duas capitais do Nordeste.
 6. Faça uma classificação com quatro classes na região da sua cidade. Onde o classificador mais erra? Por quê?
+7. Exporte a classificação do exercício anterior como GeoTIFF, abra-a no QGIS e calcule a área de cada classe com o relatório de valores únicos ([Capítulo 16](../parte2/16_integracao_qgis.md#dica-relatorio-de-valores-unicos-de-um-raster)).

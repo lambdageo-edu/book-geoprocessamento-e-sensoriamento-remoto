@@ -24,7 +24,7 @@ Mesmo com software livre, o gargalo é evidente: baixar, armazenar e processar m
 
 ![Processamento convencional: baixar, armazenar, processar localmente e publicar](img/cap03/proc-convencional.png)
 
-No **Google Earth Engine (GEE)**, os dados já estão armazenados junto à infraestrutura de processamento. Enviamos apenas as instruções — o *script* — e recebemos o resultado: um mapa, um gráfico, uma tabela ou um arquivo exportado para o Google Drive.
+No **Google Earth Engine (GEE)**, os dados já estão armazenados junto à infraestrutura de processamento. Enviamos apenas as instruções — o *script* — e recebemos o resultado: um mapa, um gráfico, uma tabela ou um arquivo exportado para o Google Drive (veremos como exportar no [Capítulo 8](08_processamento_matricial.md#exportando-resultados)).
 
 ![Processamento com o GEE: os dados e o processamento ficam na nuvem](img/cap03/proc-gee.jpg)
 
