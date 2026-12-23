@@ -11,7 +11,7 @@ Operações como `.buffer()`, `.centroid()`, `.area()` e `.intersection()` são 
 !!! info "Dados usados neste capítulo"
     Baixe e envie aos seus *assets* (ver [Capítulo 5](05_selecao_vetorial.md#enviando-seus-proprios-dados-assets)):
 
-    - [polos_madeireiros_mma.zip](../dados/polos_madeireiros_mma.zip) — polos madeireiros da Amazônia (Ministério do Meio Ambiente), 74 pontos, atributo `UF4` com a sigla da UF;
+    - [polos_madeireiros_mma.zip](../dados/polos_madeireiros_mma.zip) — polos madeireiros da Amazônia (Ministério do Meio Ambiente), 74 pontos, atributos `PELOS3` (município do polo) e `UF4` (sigla da UF);
     - [terras_indigenas.zip](../dados/terras_indigenas.zip) — terras indígenas (FUNAI, 2010), atributos `NOME_TI23` (nome) e `UF10` (UF). Versão com geometria simplificada, preparada para fins didáticos.
 
     Lembre-se de substituir `projects/ee-sergiocosta/assets/...` pelo identificador dos seus *assets*.
