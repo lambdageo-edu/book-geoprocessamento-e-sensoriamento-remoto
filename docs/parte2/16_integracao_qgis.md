@@ -106,7 +106,7 @@ O mesmo vale para o ArcGIS, o gvSIG, o GeoServer (que publica os dados como serv
 
 ## 💡 Dica: relatório de valores únicos de um *raster*
 
-Embora esta parte trate de dados vetoriais, o QGIS também processa dados matriciais — por exemplo, imagens exportadas do Google Earth Engine na Parte 1. Uma tarefa comum é contar quantos pixels há de cada classe em uma imagem classificada. No menu **Processamento**, abra a **Caixa de Ferramentas** e pesquise por *raster layer unique*:
+Embora esta parte trate de dados vetoriais, o QGIS também processa dados matriciais — por exemplo, imagens exportadas do Google Earth Engine na Parte 1 ([Capítulo 8](../parte1/08_processamento_matricial.md#exportando-resultados)). Uma tarefa comum é contar quantos pixels há de cada classe em uma imagem classificada. No menu **Processamento**, abra a **Caixa de Ferramentas** e pesquise por *raster layer unique*:
 
 ![Buscando o algoritmo na Caixa de Ferramentas](img/cap16/qgis-valores-unicos-01.png)
 
